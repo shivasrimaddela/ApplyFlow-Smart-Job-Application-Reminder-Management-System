@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: 8081
 
 spring:
   application:
@@ -10,7 +10,7 @@ spring:
     # ever has to be committed to Git.
     url: ${DB_URL:jdbc:postgresql://localhost:5432/applyflow_db}
     username: ${DB_USER:postgres}
-    password: ${DB_PASSWORD:postgres}
+    password: ${DB_PASSWORD:root}
 
   jpa:
     hibernate:
