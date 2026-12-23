@@ -1,0 +1,30 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: applyflow
+
+  datasource:
+    # Values can be overridden by environment variables, so no secret
+    # ever has to be committed to Git.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/applyflow_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    hibernate:
+      # Flyway owns the schema; Hibernate must never rewrite it.
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+logging:
+  level:
+    org.hibernate.SQL: debug
