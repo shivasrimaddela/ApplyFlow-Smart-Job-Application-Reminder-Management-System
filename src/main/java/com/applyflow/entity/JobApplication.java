@@ -4,9 +4,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -54,6 +57,18 @@ public class JobApplication {
 
     @Column(name = "resume_version_label", length = 100)
     private String resumeVersionLabel;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
+    private Company company;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resume_version_id")
+    private ResumeVersion resumeVersion;
 
     @Column(columnDefinition = "text")
     private String notes;
@@ -163,6 +178,15 @@ public class JobApplication {
     public void setNotes(String notes) {
         this.notes = notes;
     }
+
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
+
+    public Company getCompany() { return company; }
+    public void setCompany(Company company) { this.company = company; }
+
+    public ResumeVersion getResumeVersion() { return resumeVersion; }
+    public void setResumeVersion(ResumeVersion resumeVersion) { this.resumeVersion = resumeVersion; }
 
     public Long getVersion() {
         return version;
