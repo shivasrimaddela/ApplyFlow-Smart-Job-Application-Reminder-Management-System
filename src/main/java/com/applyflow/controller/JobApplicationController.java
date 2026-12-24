@@ -10,21 +10,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
-/**
- * Milestone 1 REST API. Ownership checks arrive with Milestone 3;
- * until then this is deliberately a plain CRUD surface.
- */
+import java.security.Principal;
+
 @RestController
 @RequestMapping("/api/v1/applications")
 public class JobApplicationController {
@@ -36,38 +25,41 @@ public class JobApplicationController {
     }
 
     @PostMapping
-    public ResponseEntity<ApplicationResponse> create(@Valid @RequestBody ApplicationRequest request) {
-        ApplicationResponse created = service.create(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    public ResponseEntity<ApplicationResponse> create(@Valid @RequestBody ApplicationRequest request,
+                                                       Principal principal) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.create(request, principal.getName()));
     }
 
     @GetMapping
-    public Page<ApplicationResponse> list(
-            @RequestParam(required = false) ApplicationStatus status,
-            @PageableDefault(size = 20) Pageable pageable) {
-        return service.list(status, pageable);
+    public Page<ApplicationResponse> list(@RequestParam(required = false) ApplicationStatus status,
+                                          @RequestParam(required = false) String search,
+                                          @PageableDefault(size = 20) Pageable pageable,
+                                          Principal principal) {
+        return service.list(status, search, pageable, principal.getName());
     }
 
     @GetMapping("/{id}")
-    public ApplicationResponse get(@PathVariable Long id) {
-        return service.getById(id);
+    public ApplicationResponse get(@PathVariable Long id, Principal principal) {
+        return service.getById(id, principal.getName());
     }
 
     @PutMapping("/{id}")
     public ApplicationResponse update(@PathVariable Long id,
-                                      @Valid @RequestBody ApplicationRequest request) {
-        return service.update(id, request);
+                                      @Valid @RequestBody ApplicationRequest request,
+                                      Principal principal) {
+        return service.update(id, request, principal.getName());
     }
 
     @PatchMapping("/{id}/status")
     public ApplicationResponse updateStatus(@PathVariable Long id,
-                                           @RequestParam ApplicationStatus status) {
-        return service.updateStatus(id, status);
+                                            @RequestParam ApplicationStatus status,
+                                            Principal principal) {
+        return service.updateStatus(id, status, principal.getName());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+    public ResponseEntity<Void> delete(@PathVariable Long id, Principal principal) {
+        service.delete(id, principal.getName());
         return ResponseEntity.noContent().build();
     }
 }
