@@ -22,15 +22,18 @@ public class JobApplicationService {
     private final ReminderRepository reminderRepository;
     private final StatusTransitionValidator statusTransitionValidator;
     private final UserService userService;
+    private final ReminderService reminderService;
 
     public JobApplicationService(JobApplicationRepository repository,
                                   ReminderRepository reminderRepository,
                                   StatusTransitionValidator statusTransitionValidator,
-                                  UserService userService) {
+                                  UserService userService,
+                                  ReminderService reminderService) {
         this.repository = repository;
         this.reminderRepository = reminderRepository;
         this.statusTransitionValidator = statusTransitionValidator;
         this.userService = userService;
+        this.reminderService = reminderService;
     }
 
     @Transactional
@@ -39,7 +42,9 @@ public class JobApplicationService {
         JobApplication app = new JobApplication();
         applyFields(app, request);
         app.setUser(user);
-        return ApplicationResponse.from(repository.save(app));
+        JobApplication saved = repository.save(app);
+        reminderService.scheduleReminder(saved);
+        return ApplicationResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -69,7 +74,9 @@ public class JobApplicationService {
     public ApplicationResponse update(Long id, ApplicationRequest request, String email) {
         JobApplication app = findOrThrow(id, email);
         applyFields(app, request);
-        return ApplicationResponse.from(app);
+        JobApplication saved = repository.save(app);
+        reminderService.scheduleReminder(saved);
+        return ApplicationResponse.from(saved);
     }
 
     @Transactional

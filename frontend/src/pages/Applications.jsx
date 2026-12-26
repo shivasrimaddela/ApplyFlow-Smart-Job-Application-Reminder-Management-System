@@ -35,10 +35,16 @@ export default function Applications() {
       <div className="max-w-5xl mx-auto p-6">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold text-gray-800">Applications</h2>
-          <button onClick={() => navigate('/applications/new')}
-            className="bg-indigo-600 text-white px-4 py-2 rounded text-sm hover:bg-indigo-700">
-            + New
-          </button>
+          <div className="flex gap-2">
+            <a href="/api/v1/applications/export.csv"
+              className="border border-gray-300 text-gray-600 px-4 py-2 rounded text-sm hover:bg-gray-50">
+              ↓ Export CSV
+            </a>
+            <button onClick={() => navigate('/applications/new')}
+              className="bg-indigo-600 text-white px-4 py-2 rounded text-sm hover:bg-indigo-700">
+              + New
+            </button>
+          </div>
         </div>
 
         {/* Filters */}

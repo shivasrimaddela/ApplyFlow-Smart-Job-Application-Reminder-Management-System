@@ -40,6 +40,12 @@ Hibernate only validates the mapping against it.
 | PUT | `/api/v1/applications/{id}` | Replace an application |
 | PATCH | `/api/v1/applications/{id}/status?status=INTERVIEW` | Change status |
 | DELETE | `/api/v1/applications/{id}` | Delete an application |
+| GET | `/api/v1/applications/export.csv` | Download all applications as CSV |
+| GET | `/api/v1/stats` | Status counts + monthly chart data |
+| POST | `/api/v1/auth/register` | Register a new user |
+| POST | `/api/v1/auth/login` | Login (session cookie) |
+| POST | `/api/v1/auth/logout` | Logout |
+| GET | `/api/v1/auth/me` | Current user info |
 
 Example create body:
 

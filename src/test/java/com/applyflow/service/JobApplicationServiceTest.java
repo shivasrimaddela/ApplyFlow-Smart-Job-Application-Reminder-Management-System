@@ -31,6 +31,7 @@ class JobApplicationServiceTest {
     @Mock ReminderRepository reminderRepository;
     @Mock StatusTransitionValidator statusTransitionValidator;
     @Mock UserService userService;
+    @Mock ReminderService reminderService;
 
     @InjectMocks JobApplicationService service;
 
@@ -100,6 +101,7 @@ class JobApplicationServiceTest {
         when(userService.getUserEntityByEmail(EMAIL)).thenReturn(mockUser);
         JobApplication existing = applicationWithId(1L, ApplicationStatus.APPLIED);
         when(repository.findByIdAndUserId(1L, 1L)).thenReturn(Optional.of(existing));
+        when(repository.save(existing)).thenReturn(existing);
 
         ApplicationResponse response = service.update(1L, validRequest, EMAIL);
 
