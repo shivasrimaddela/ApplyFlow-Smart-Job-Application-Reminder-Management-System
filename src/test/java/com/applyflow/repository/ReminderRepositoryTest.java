@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.LocalDate;
@@ -20,6 +21,7 @@ class ReminderRepositoryTest {
 
     @Autowired ReminderRepository reminderRepository;
     @Autowired JobApplicationRepository applicationRepository;
+    @Autowired TestEntityManager em;
 
     private JobApplication app;
 
@@ -95,9 +97,13 @@ class ReminderRepositoryTest {
     void tryLock_acquiresLock_whenNotLocked() {
         Reminder r = reminderRepository.save(
                 reminder("DEADLINE", "PENDING", LocalDateTime.now().minusMinutes(1), null));
+        em.flush();
+        em.clear();
 
         LocalDateTime now = LocalDateTime.now();
         int updated = reminderRepository.tryLock(r.getId(), now, now.plusMinutes(5));
+        em.flush();
+        em.clear();
 
         assertThat(updated).isEqualTo(1);
         Reminder locked = reminderRepository.findById(r.getId()).orElseThrow();

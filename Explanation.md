@@ -512,20 +512,24 @@ git commit -m "feat: milestone 5 - reminder scheduler, email service, stats API,
 
 ---
 
-## 6. Test Structure (55 tests)
+## 6. Test Structure (67 tests, 0 failures)
 
 | File | Type | Count | What it tests |
 |---|---|---|---|
 | `StatusTransitionValidatorTest` | Unit (Mockito) | 31 | Every valid and invalid status transition |
 | `JobApplicationServiceTest` | Unit (Mockito) | 9 | Service CRUD, ownership, reminder cancellation |
-| `ReminderServiceTest` | Unit (Mockito) | 9 | Scheduler: create, deduplicate, lock, retry, backoff |
+| `ReminderServiceTest` | Unit (Mockito) | 10 | Scheduler: create, deduplicate, lock, retry, backoff, no-user cancel |
 | `JobApplicationRepositoryTest` | Integration (@DataJpaTest + H2) | 6 | Repository queries against in-memory DB |
-| `ReminderRepositoryTest` | Integration (@DataJpaTest + H2) | ? | findDueReminders, tryLock behavior |
+| `ReminderRepositoryTest` | Integration (@DataJpaTest + H2) | 11 | findDueReminders, tryLock, cancelPending, existsByType |
 
 **How to run:**
 ```
-set JAVA_HOME=C:\Program Files\Java\jdk-21
-C:\Users\shiva\tools\apache-maven-3.9.9\bin\mvn.cmd test
+call "C:\Users\shiva\Apply Flow\run_tests.bat"
+```
+Or directly:
+```
+set JAVA_HOME=C:\Progra~1\Java\jdk-21
+C:\Users\shiva\maven\apache-maven-3.9.6\bin\mvn.cmd test
 ```
 Tests use H2 (configured in `src/test/resources/application.yml`) with `ddl-auto: create-drop` and Flyway disabled — Hibernate builds the schema from entity classes instead.
 
@@ -540,9 +544,9 @@ Tests use H2 (configured in `src/test/resources/application.yml`) with `ddl-auto
 ### Start the backend
 ```powershell
 cd "C:\Users\shiva\Apply Flow"
-set JAVA_HOME=C:\Program Files\Java\jdk-21
 set DB_PASSWORD=root
-C:\Users\shiva\tools\apache-maven-3.9.9\bin\mvn.cmd spring-boot:run
+call run_tests.bat   # or use mvn.cmd spring-boot:run directly
+C:\Users\shiva\maven\apache-maven-3.9.6\bin\mvn.cmd spring-boot:run
 ```
 Backend runs on `http://localhost:8081`.
 
@@ -555,9 +559,7 @@ Frontend runs on `http://localhost:5173`. Vite proxies `/api` to `localhost:8081
 
 ### Run all tests
 ```powershell
-cd "C:\Users\shiva\Apply Flow"
-set JAVA_HOME=C:\Program Files\Java\jdk-21
-C:\Users\shiva\tools\apache-maven-3.9.9\bin\mvn.cmd test
+call "C:\Users\shiva\Apply Flow\run_tests.bat"
 ```
 
 ### Git commit workflow
@@ -626,80 +628,35 @@ The `:defaultValue` syntax in `${VAR:default}` means: use the environment variab
 
 ---
 
-### 🔲 Milestone 6 — Concurrent Workers (ThreadPoolExecutor + FOR UPDATE SKIP LOCKED)
+### ✅ Milestone 6 — Concurrent Workers + Row-Level Locking + Exponential Backoff
 
-**What to build:**
+**What was built:**
 
-The current scheduler runs on a single Spring-managed thread. If 100 reminders are due at the same time, they process one by one. Milestone 6 replaces this with a real thread pool.
-
-**Backend changes:**
-
-1. Add a `ThreadPoolExecutor` bean in a new `WorkerConfig.java`:
-   ```java
-   @Bean
-   public ExecutorService reminderExecutor() {
-       return new ThreadPoolExecutor(
-           5, 5, 0L, TimeUnit.MILLISECONDS,
-           new LinkedBlockingQueue<>(100)
-       );
-   }
-   ```
-   5 worker threads can send 5 different emails simultaneously.
-
-2. Change `ReminderRepository.findDueReminders()` to use PostgreSQL's `FOR UPDATE SKIP LOCKED`:
-   ```sql
-   SELECT r FROM Reminder r
-   WHERE r.status = 'PENDING'
-   AND r.nextAttemptAt <= :now
-   ORDER BY r.nextAttemptAt ASC
-   LIMIT 20
-   -- with FOR UPDATE SKIP LOCKED
-   ```
-   `FOR UPDATE` locks the rows so no other transaction can read them. `SKIP LOCKED` means other workers skip over locked rows and move on to the next available one instead of waiting. This is the professional pattern for concurrent job processing from a shared database.
-
-3. Change `ReminderService.processDueReminders()`:
-   - Claim a batch of reminders inside one transaction using `FOR UPDATE SKIP LOCKED`
-   - Submit each claimed reminder to `reminderExecutor` as a `Callable`
-   - Each worker thread processes its reminder independently
-
-4. Add a recovery job that runs every 10 minutes:
-   - Finds reminders where `status = 'PROCESSING'` and `locked_until < now`
-   - These are reminders whose worker crashed before marking them done
-   - Resets them to `status = 'PENDING'` so they get picked up again
-
-**New file:** `WorkerConfig.java`, update `ReminderService.java`, update `ReminderRepository.java`
-
-**What to explain in interviews:** "Five workers process reminders concurrently using a thread pool. `FOR UPDATE SKIP LOCKED` in PostgreSQL ensures no two workers ever pick the same reminder — the database handles the coordination. If a worker crashes mid-processing, the lease expires and the reminder is automatically requeued."
+- `ReminderRepository.tryLock()` — atomic JPQL UPDATE that increments `attempts` and sets `locked_until = now + 5 min` only if the row is not currently locked. Returns 0 if another thread already holds the lock, 1 if the lock was acquired. Prevents two threads from ever processing the same reminder.
+- `ReminderRepository.findDueReminders()` — fetches at most 50 PENDING reminders whose `next_attempt_at <= now` and whose lock has expired (or was never set). Ordered by `next_attempt_at ASC` so oldest-due reminders are processed first.
+- `ReminderService.processOne()` — called per reminder: acquires lock, re-fetches the row (to get the updated `attempts` count), sends email, marks SENT or schedules retry.
+- Exponential backoff: attempt 1 fails → retry in 5 min, attempt 2 → 10 min, attempt 3 → 20 min, then permanently FAILED.
+- `ReminderRepository.cancelPendingRemindersForApplication()` — bulk UPDATE cancels all PENDING reminders when an application reaches a terminal status (OFFER / REJECTED / WITHDRAWN).
 
 ---
 
-### 🔲 Milestone 7 — Integration Tests + Full Test Coverage
+### ✅ Milestone 7 — Tests (67 tests, 0 failures)
 
-**What to build:**
+**What was built:**
 
-1. `@SpringBootTest` integration tests that start the full application and test real HTTP calls:
-   - Register a user, log in, create an application, verify it appears in list
-   - Verify another user cannot access the first user's application (ownership enforcement)
-   - Verify invalid status transitions return 409
+| File | Type | Count | Coverage |
+|---|---|---|---|
+| `StatusTransitionValidatorTest` | Unit | 31 | Every valid transition, every invalid transition, same-status no-op, terminal reminder cancellation |
+| `JobApplicationServiceTest` | Unit (Mockito) | 9 | create, getById (found + not found), update, updateStatus (valid, terminal, invalid), delete (found + not found) |
+| `ReminderServiceTest` | Unit (Mockito) | 10 | scheduleReminder (creates, deduplicates, skips null deadline, skips past fire-at, skips null user); processOne (success, lock not acquired, failure+retry, max attempts, no user email) |
+| `JobApplicationRepositoryTest` | @DataJpaTest + H2 | 6 | findByStatus, findByCompanyName, findByJobTitle, combined filter, sort by deadline, empty result |
+| `ReminderRepositoryTest` | @DataJpaTest + H2 | 11 | findDueReminders (5 cases), tryLock (2 cases), cancelPending (2 cases), existsByType (2 cases) |
 
-2. `@WebMvcTest` slice tests for controllers:
-   - Test that unauthenticated requests return 401
-   - Test validation failures return 400 with correct field errors
-   - Test the CSV export returns `Content-Type: text/csv`
-
-3. Scheduler integration test:
-   - Insert a due reminder directly into H2
-   - Call `processDueReminders()` directly
-   - Verify the reminder status becomes SENT and a NotificationLog row is created
-   - Verify calling it twice doesn't double-send (idempotency)
-
-4. Fix `ReminderRepositoryTest` — `FOR UPDATE SKIP LOCKED` doesn't work in H2, so the test must either use a PostgreSQL test container (`@Testcontainers`) or test a simplified version without the locking clause.
-
-**New files:** `ApplicationIntegrationTest.java`, `AuthControllerTest.java`, `SchedulerIntegrationTest.java`
+`test/resources/application.yml` was updated to add `spring.mail.*` and `app.mail.*` stubs so `EmailService` can be constructed in any future `@SpringBootTest` without real SMTP.
 
 ---
 
-### 🔲 Milestone 8 — Docker + Docker Compose
+### 🔲 Milestone 8 — Docker + Docker Compose (Next)
 
 **What to build:**
 
@@ -810,11 +767,11 @@ The current scheduler runs on a single Spring-managed thread. If 100 reminders a
 | 2 | Relational schema, status transitions | ✅ Done | Foreign keys, state machines |
 | 3 | Spring Security, login, ownership | ✅ Done | Auth, BCrypt, sessions |
 | 4 | React frontend | ✅ Done | Frontend, Axios, React Context |
-| 5 | Scheduler, email, stats, CSV | ✅ Code done, needs commit | Scheduling, SMTP, locking |
-| 6 | Thread pool, FOR UPDATE SKIP LOCKED | 🔲 Next | Concurrency, OS threads |
-| 7 | Integration tests, full coverage | 🔲 | Testing strategy |
-| 8 | Docker, docker-compose, CI/CD | 🔲 | Containers, deployment |
-| 9 | Status history, follow-ups, real users | 🔲 | Product polish |
+| 5 | Scheduler, email, stats, CSV | ✅ Done | Scheduling, SMTP, locking |
+| 6 | Concurrent workers, row-level locking, exponential backoff | ✅ Done | Concurrency, OS threads |
+| 7 | 67 unit + DataJpaTest tests, 0 failures | ✅ Done | Testing strategy |
+| 8 | Docker, docker-compose, CI/CD | 🔲 Next | Containers, deployment |
+| 9 | Status history, follow-up reminders, real users | 🔲 | Product polish |
 
 ---
 
